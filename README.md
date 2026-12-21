@@ -27,7 +27,7 @@ Base64 = { git = "https://github.com/idyll-org/Base64", branch = "main" }
 
 ## Use
 
-```
+```idris
 use Base64 (standard, urlSafeNoPad, encodeString, decode, decodeErrorMessage)
 use Std.Bytes (bytesToString)
 
