@@ -1,0 +1,426 @@
+-- Base64: the crate's `GeneralPurpose` engine, its alphabets and configs,
+-- and its errors word for word.
+--
+-- Copyright Marshall Pierce, and the Idyll port's authors. Dual-licensed
+-- under Apache-2.0 or MIT: see COPYRIGHT.
+
+use Std.St as St
+use Std.String as S
+use Std.Bytes (stringToBytes, bytesToString)
+use Std.Bool (not)
+
+-- --- alphabets ----------------------------------------------------------------------------
+
+-- 64 distinct printable ASCII symbols, none of them `=`.
+@pub
+record Alphabet = { symbols : String }
+
+@pub
+data AlphabetError = InvalidLength | DuplicatedByte UInt8 | UnprintableByte UInt8 | ReservedByte UInt8
+
+hexDigit : Int -> Char
+hexDigit d = if d < 10 then Std.Char.fromCode (48 + d) else Std.Char.fromCode (87 + d)
+
+hexByte : UInt8 -> String
+hexByte b = let n = toInt b in "0x" ++ S.fromChars #[hexDigit (n / 16), hexDigit (n % 16)]
+
+@pub
+alphabetErrorMessage : AlphabetError -> String
+alphabetErrorMessage e =
+  case e of
+    AlphabetError.InvalidLength -> "Invalid length - must be 64 bytes"
+    AlphabetError.DuplicatedByte b -> "Duplicated byte: " ++ hexByte b
+    AlphabetError.UnprintableByte b -> "Unprintable byte: " ++ hexByte b
+    AlphabetError.ReservedByte b -> "Reserved byte: " ++ hexByte b
+
+byteOf : String -> Int -> Int
+byteOf s i = Std.Maybe.withDefault 0 (S.byteAt s i)
+
+-- Whether the byte at `i` comes again anywhere else, looking from `j`.
+@terminating
+duplicated : String -> Int -> Int -> Bool
+duplicated symbols i j =
+  if j >= 64
+    then False
+    else if j != i and byteOf symbols j == byteOf symbols i
+      then True
+      else duplicated symbols i (j + 1)
+
+@terminating
+checkFrom : String -> Int -> Result AlphabetError Alphabet
+checkFrom symbols i =
+  if i >= 64
+    then Ok (Alphabet { symbols = symbols })
+    else let
+      b = byteOf symbols i
+    in if b < 32 or b > 126
+      then Err (AlphabetError.UnprintableByte (toUInt8 b))
+      else if b == 61
+        then Err (AlphabetError.ReservedByte (toUInt8 b))
+        else if duplicated symbols i 0
+          then Err (AlphabetError.DuplicatedByte (toUInt8 b))
+          else checkFrom symbols (i + 1)
+
+-- `symbols` as an alphabet, if they make one. Checked a symbol at a time, in
+-- order, as the crate checks them.
+@pub
+alphabet : String -> Result AlphabetError Alphabet
+alphabet symbols =
+  if S.byteLength symbols != 64 then Err AlphabetError.InvalidLength else checkFrom symbols 0
+
+-- The alphabets the crate names.
+@pub
+standardAlphabet : Alphabet
+standardAlphabet =
+  Alphabet { symbols = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/" }
+
+@pub
+urlSafeAlphabet : Alphabet
+urlSafeAlphabet =
+  Alphabet { symbols = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_" }
+
+@pub
+cryptAlphabet : Alphabet
+cryptAlphabet =
+  Alphabet { symbols = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" }
+
+@pub
+bcryptAlphabet : Alphabet
+bcryptAlphabet =
+  Alphabet { symbols = "./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789" }
+
+@pub
+imapMutf7Alphabet : Alphabet
+imapMutf7Alphabet =
+  Alphabet { symbols = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+," }
+
+@pub
+binHexAlphabet : Alphabet
+binHexAlphabet =
+  Alphabet { symbols = "!\"#\$%&'()*+,-012345689@ABCDEFGHIJKLMNPQRSTUVXYZ[`abcdefhijklmpqr" }
+
+-- --- engines ----------------------------------------------------------------------------
+
+-- How decoding treats `=` padding: it may be there or not (`Indifferent`);
+-- it must be there, as much as makes the length a multiple of four
+-- (`RequireCanonical`); or there must be none (`RequireNone`).
+@pub
+data PaddingMode = Indifferent | RequireCanonical | RequireNone
+
+-- Whether encoding pads its output with `=` to a multiple of four, whether
+-- decoding accepts a last symbol with bits set that no byte uses, and how
+-- decoding treats padding.
+@pub
+record Config = {
+  encodePadding : Bool,
+  decodeAllowTrailingBits : Bool,
+  decodePaddingMode : PaddingMode
+  }
+
+-- Pad when encoding, require canonical padding when decoding.
+@pub
+pad : Config
+pad =
+  Config {
+    encodePadding = True,
+    decodeAllowTrailingBits = False,
+    decodePaddingMode = PaddingMode.RequireCanonical
+    }
+
+-- No padding either way.
+@pub
+noPad : Config
+noPad =
+  Config {
+    encodePadding = False,
+    decodeAllowTrailingBits = False,
+    decodePaddingMode = PaddingMode.RequireNone
+    }
+
+-- An alphabet and a config, with the alphabet's decoding table: the value of
+-- each byte, or 255 for none.
+@pub
+record Engine = { alphabet : Alphabet, config : Config, decodeTable : Array Int }
+
+@pub
+engine : Alphabet -> Config -> Engine
+engine a c =
+  let
+    symbols = a.symbols
+  in let
+    table =
+      St.freeze (St.forRange 0 64 (\i t -> St.set t (byteOf symbols i) i) (St.newArray 256 255))
+  in Engine { alphabet = a, config = c, decodeTable = table }
+
+@pub
+standard : Engine
+standard = engine standardAlphabet pad
+
+@pub
+standardNoPad : Engine
+standardNoPad = engine standardAlphabet noPad
+
+@pub
+urlSafe : Engine
+urlSafe = engine urlSafeAlphabet pad
+
+@pub
+urlSafeNoPad : Engine
+urlSafeNoPad = engine urlSafeAlphabet noPad
+
+-- --- lengths --------------------------------------------------------------------------------
+
+-- How long the encoding of `n` bytes is.
+@pub
+encodedLen : Int -> Bool -> Int
+encodedLen n padding =
+  let
+    whole = n / 3 * 4
+  in let
+    rem = n % 3
+  in if rem == 0 then whole else if padding then whole + 4 else whole + (if rem == 1 then 2 else 3)
+
+-- At least how many bytes `n` symbols decode to.
+@pub
+decodedLenEstimate : Int -> Int
+decodedLenEstimate n = (n / 4 + (if n % 4 > 0 then 1 else 0)) * 3
+
+-- --- encoding ---------------------------------------------------------------------------
+
+-- The byte of `input` at `i`, as a number.
+at : Array UInt8 -> Int -> Int
+at input i = toInt (arrayGetOr (toUInt8 0) input i)
+
+-- The symbol of `symbols` for the six bits `v`.
+sym : String -> Int -> UInt8
+sym symbols v = toUInt8 (byteOf symbols v)
+
+-- `buf` with the three bytes of `input` from `3 * k` encoded at `4 * k`.
+encodeWhole : String -> Array UInt8 -> Int -> St.StArray UInt8 -> St.StArray UInt8
+encodeWhole symbols input k buf =
+  let
+    i = 3 * k
+  in let
+    o = 4 * k
+  in let
+    v = (at input i * 256 + at input (i + 1)) * 256 + at input (i + 2)
+  in let
+    b1 = St.set buf o (sym symbols (v / 262144))
+  in let
+    b2 = St.set b1 (o + 1) (sym symbols (v / 4096 % 64))
+  in let
+    b3 = St.set b2 (o + 2) (sym symbols (v / 64 % 64))
+  in St.set b3 (o + 3) (sym symbols (v % 64))
+
+-- `buf` with the one or two bytes left over after the whole groups encoded.
+encodeRest : String -> Array UInt8 -> Int -> St.StArray UInt8 -> St.StArray UInt8
+encodeRest symbols input n buf =
+  let
+    whole = n / 3
+  in let
+    i = 3 * whole
+  in let
+    o = 4 * whole
+  in let
+    rem = n % 3
+  in if rem == 2
+    then let
+      v = at input i * 256 + at input (i + 1)
+    in let
+      b1 = St.set buf o (sym symbols (v / 1024))
+    in let
+      b2 = St.set b1 (o + 1) (sym symbols (v / 16 % 64))
+    in St.set b2 (o + 2) (sym symbols (v * 4 % 64))
+    else if rem == 1
+      then let
+        v = at input i
+      in let
+        b1 = St.set buf o (sym symbols (v / 4))
+      in St.set b1 (o + 1) (sym symbols (v * 16 % 64))
+      else buf
+
+-- `input` in base64, by `e`.
+@pub
+encode : Engine -> Array UInt8 -> String
+encode e input =
+  let
+    n = arrayLen input
+  in let
+    symbols = e.alphabet.symbols
+  in let
+    size = encodedLen n e.config.encodePadding
+  in let
+    buf = St.newArray size (toUInt8 61)
+  in let
+    full = St.forRange 0 (n / 3) (\k b -> encodeWhole symbols input k b) buf
+  in bytesToString (St.freeze (encodeRest symbols input n full))
+
+-- The UTF-8 of `s`, in base64.
+@pub
+encodeString : Engine -> String -> String
+encodeString e s = encode e (stringToBytes s)
+
+-- --- decoding ---------------------------------------------------------------------------
+
+-- A byte that is not a symbol, and where it is (`InvalidByte`); an input
+-- that ends with a lone symbol (`InvalidLength`); a last symbol with bits
+-- set that no byte uses (`InvalidLastSymbol`); or padding where the mode
+-- forbids it, or not enough (`InvalidPadding`).
+@pub
+data DecodeError = InvalidByte Int UInt8 | InvalidLength Int | InvalidLastSymbol Int UInt8 | InvalidPadding
+
+@pub
+decodeErrorMessage : DecodeError -> String
+decodeErrorMessage e =
+  case e of
+    DecodeError.InvalidByte i b ->
+      "Invalid symbol " ++ S.fromInt (toInt b) ++ ", offset " ++ S.fromInt i ++ "."
+    DecodeError.InvalidLength n -> "Invalid input length: " ++ S.fromInt n
+    DecodeError.InvalidLastSymbol i b ->
+      "Invalid last symbol " ++ S.fromInt (toInt b) ++ ", offset " ++ S.fromInt i ++ "."
+    DecodeError.InvalidPadding -> "Invalid padding"
+
+-- The value of `b` in `table`, or 255 for none.
+valueOf : Array Int -> UInt8 -> Int
+valueOf table b = arrayGetOr 255 table (toInt b)
+
+-- The byte of `input` at `i`.
+byteAt : Array UInt8 -> Int -> UInt8
+byteAt input i = arrayGetOr (toUInt8 0) input i
+
+-- The first byte from `from` to `to` that is not a symbol, as an error, or
+-- `Nothing`.
+@terminating
+firstInvalid : Array Int -> Array UInt8 -> Int -> Int -> Maybe DecodeError
+firstInvalid table input from to =
+  if from >= to
+    then Nothing
+    else if valueOf table (byteAt input from) == 255
+      then Just (DecodeError.InvalidByte from (byteAt input from))
+      else firstInvalid table input (from + 1) to
+
+-- `input`, decoded by `e`.
+@pub
+decodeBytes : Engine -> Array UInt8 -> Result DecodeError (Array UInt8)
+decodeBytes e input =
+  let
+    n = arrayLen input
+  in let
+    table = e.decodeTable
+  in let
+    rem = n % 4
+  in let
+    lastByte = if n > 0 then byteAt input (n - 1) else toUInt8 0
+  in if rem == 1 and toInt lastByte != 61 and valueOf table lastByte == 255
+    then Err (DecodeError.InvalidByte (n - 1) lastByte)
+    else let
+      body = if n < rem then 0 else if rem == 0 then (if n >= 4 then n - 4 else 0) else n - rem
+    in case firstInvalid table input 0 body of
+      Just err -> Err err
+      Nothing -> decodeSuffix e input body
+
+-- The leftover symbols from `start + k` on: their values, how much padding,
+-- where padding started, and the last symbol.
+@terminating
+scan
+   : Array Int
+  -> Array UInt8
+  -> Int
+  -> Int
+  -> Array Int
+  -> Int
+  -> Int
+  -> UInt8
+  -> Result DecodeError (Array Int, Int, Int, UInt8)
+scan table input start k morsels pads firstPad lastSymbol =
+  if start + k >= arrayLen input
+    then Ok (morsels, pads, firstPad, lastSymbol)
+    else let
+      b = byteAt input (start + k)
+    in if toInt b == 61
+      then if k < 2
+        then Err (DecodeError.InvalidByte (start + k) b)
+        else scan table input start (k + 1) morsels (pads + 1) (if pads == 0
+          then k
+          else firstPad) lastSymbol
+      else if pads > 0
+        then Err (DecodeError.InvalidByte (start + firstPad) (toUInt8 61))
+        else let
+          m = valueOf table b
+        in if m == 255
+          then Err (DecodeError.InvalidByte (start + k) b)
+          else scan table input start (k + 1) (arrayPush morsels m) pads firstPad b
+
+-- Whether `pads` padding after `count` symbols breaks `mode`.
+badPadding : PaddingMode -> Int -> Int -> Bool
+badPadding mode pads count =
+  case mode of
+    PaddingMode.Indifferent -> False
+    PaddingMode.RequireCanonical -> (pads + count) % 4 != 0
+    PaddingMode.RequireNone -> pads > 0
+
+-- `buf` with the four symbols of `input` from `4 * q` decoded at `3 * q`.
+decodeWhole : Array Int -> Array UInt8 -> Int -> St.StArray UInt8 -> St.StArray UInt8
+decodeWhole table input q buf =
+  let
+    i = 4 * q
+  in let
+    v4 = \j -> valueOf table (byteAt input (i + j))
+  in let
+    v = ((v4 0 * 64 + v4 1) * 64 + v4 2) * 64 + v4 3
+  in let
+    o = 3 * q
+  in let
+    b1 = St.set buf o (toUInt8 (v / 65536))
+  in let b2 = St.set b1 (o + 1) (toUInt8 (v / 256 % 256)) in St.set b2 (o + 2) (toUInt8 (v % 256))
+
+-- Byte `j` of the 24-bit `value`, from the top.
+leftoverByte : Int -> Int -> Int
+leftoverByte value j = value / (if j == 0 then 65536 else if j == 1 then 256 else 1) % 256
+
+decodeSuffix : Engine -> Array UInt8 -> Int -> Result DecodeError (Array UInt8)
+decodeSuffix e input start =
+  let
+    n = arrayLen input
+  in let
+    table = e.decodeTable
+  in case scan table input start 0 #[; ] 0 0 (toUInt8 0) of
+    Err err -> Err err
+    Ok (morsels, pads, firstPad, lastSymbol) ->
+      let
+        count = arrayLen morsels
+      in if n > 0 and count < 2
+        then Err (DecodeError.InvalidLength (start + count))
+        else if badPadding e.config.decodePaddingMode pads count
+          then Err DecodeError.InvalidPadding
+          else let
+            m = \k -> arrayGetOr 0 morsels k
+          in let -- The leftover as a 24-bit number, symbols from the top.
+            value = ((m 0 * 64 + m 1) * 64 + m 2) * 64 + m 3
+          in let
+            extra = count * 6 / 8
+          in let -- The bits below the bytes the leftover makes.
+            scale =
+              if extra == 0
+                then 16777216
+                else if extra == 1 then 65536 else if extra == 2 then 256 else 1
+          in let
+            unused = value % scale
+          in if not e.config.decodeAllowTrailingBits and unused != 0
+            then Err (DecodeError.InvalidLastSymbol (start + count - 1) lastSymbol)
+            else let
+              whole = start / 4
+            in let
+              buf = St.newArray (whole * 3 + extra) (toUInt8 0)
+            in let
+              full = St.forRange 0 whole (\q b -> decodeWhole table input q b) buf
+            in let
+              out =
+                St.forRange 0 extra (\j b ->
+                  St.set b (whole * 3 + j) (toUInt8 (leftoverByte value j))) full
+            in Ok (St.freeze out)
+
+-- `text`, decoded by `e`.
+@pub
+decode : Engine -> String -> Result DecodeError (Array UInt8)
+decode e text = decodeBytes e (stringToBytes text)
