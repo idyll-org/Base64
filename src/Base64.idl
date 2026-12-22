@@ -16,7 +16,11 @@ use Std.Bool (not)
 record Alphabet = { symbols : String }
 
 @pub
-data AlphabetError = InvalidLength | DuplicatedByte UInt8 | UnprintableByte UInt8 | ReservedByte UInt8
+data AlphabetError
+  = InvalidLength
+  | DuplicatedByte UInt8
+  | UnprintableByte UInt8
+  | ReservedByte UInt8
 
 hexDigit : Int -> Char
 hexDigit d = if d < 10 then Std.Char.fromCode (48 + d) else Std.Char.fromCode (87 + d)
@@ -115,7 +119,7 @@ record Config = {
   encodePadding : Bool,
   decodeAllowTrailingBits : Bool,
   decodePaddingMode : PaddingMode
-  }
+}
 
 -- Pad when encoding, require canonical padding when decoding.
 @pub
@@ -125,7 +129,7 @@ pad =
     encodePadding = True,
     decodeAllowTrailingBits = False,
     decodePaddingMode = PaddingMode.RequireCanonical
-    }
+  }
 
 -- No padding either way.
 @pub
@@ -135,7 +139,7 @@ noPad =
     encodePadding = False,
     decodeAllowTrailingBits = False,
     decodePaddingMode = PaddingMode.RequireNone
-    }
+  }
 
 -- An alphabet and a config, with the alphabet's decoding table: the value of
 -- each byte, or 255 for none.
@@ -267,7 +271,11 @@ encodeString e s = encode e (stringToBytes s)
 -- set that no byte uses (`InvalidLastSymbol`); or padding where the mode
 -- forbids it, or not enough (`InvalidPadding`).
 @pub
-data DecodeError = InvalidByte Int UInt8 | InvalidLength Int | InvalidLastSymbol Int UInt8 | InvalidPadding
+data DecodeError
+  = InvalidByte Int UInt8
+  | InvalidLength Int
+  | InvalidLastSymbol Int UInt8
+  | InvalidPadding
 
 @pub
 decodeErrorMessage : DecodeError -> String
