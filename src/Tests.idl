@@ -84,7 +84,7 @@ readEngine i =
         encodePadding = d 1 == 1,
         decodeAllowTrailingBits = d 2 == 1,
         decodePaddingMode = mode
-        }
+      }
   in (engine a c, i + 4)
 
 decoded : Engine -> Array UInt8 -> String
