@@ -17,7 +17,9 @@ digit i = byte i - 48
 
 @terminating
 numFrom : Int -> Int -> Int -> Int -> Int
-numFrom i n k acc = if k >= n then acc else numFrom i n (k + 1) (acc * 64 + digit (i + k))
+numFrom i n k acc
+  | k >= n = acc
+  | otherwise = numFrom i n (k + 1) (acc * 64 + digit (i + k))
 
 -- A base-64 number of `n` digits at `i`, and where the next field starts.
 num : Int -> Int -> (Int, Int)
@@ -28,7 +30,9 @@ str : Int -> (String, Int)
 str i = let len = fst (num i 3) in (S.slice cases (i + 3) (i + 3 + len), i + 3 + len)
 
 hexValue : Int -> Int
-hexValue c = if c <= 57 then c - 48 else c - 87
+hexValue c
+  | c <= 57 = c - 48
+  | otherwise = c - 87
 
 hexAt : String -> Int -> Int
 hexAt s i = hexValue (Std.Maybe.withDefault 0 (S.byteAt s i))
@@ -40,14 +44,16 @@ unhex s =
     St.set buf k (toUInt8 (hexAt s (2 * k) * 16 + hexAt s (2 * k + 1)))) (St.newArray (S.byteLength s / 2) (toUInt8 0)))
 
 hexDigit : Int -> Char
-hexDigit d = if d < 10 then Std.Char.fromCode (48 + d) else Std.Char.fromCode (87 + d)
+hexDigit d
+  | d < 10 = Std.Char.fromCode (48 + d)
+  | otherwise = Std.Char.fromCode (87 + d)
 
 @terminating
 hexFrom : Array UInt8 -> Int -> List Char
-hexFrom b i =
-  if i >= arrayLen b
-    then #[]
-    else let
+hexFrom b i
+  | i >= arrayLen b = #[]
+  | otherwise =
+    let
       x = toInt (arrayGetOr (toUInt8 0) b i)
     in hexDigit (x / 16) :: hexDigit (x % 16) :: hexFrom b (i + 1)
 
@@ -101,7 +107,9 @@ checked symbols =
 
 -- "ok " or "error ", by the flag, before `s`.
 outcome : Int -> String -> String
-outcome ok s = if ok == 1 then "ok " ++ s else "error " ++ s
+outcome ok s
+  | ok == 1 = "ok " ++ s
+  | otherwise = "error " ++ s
 
 -- One case: what it is, what the crate gave, what the port gives, and where
 -- the next case starts.
@@ -154,20 +162,19 @@ runCase i =
 -- expected, actual), the latest first.
 @terminating
 check : Int -> List (String, String, String) -> List (String, String, String)
-check i bad =
-  if i >= S.byteLength cases
-    then bad
-    else case runCase i of
+check i bad
+  | i >= S.byteLength cases = bad
+  | otherwise =
+    case runCase i of
       (input, expected, got, next) ->
         check next (if expected == got then bad else (input, expected, got) :: bad)
 
 -- How many cases there are, from `i` on.
 @terminating
 countFrom : Int -> Int -> Int
-countFrom i n =
-  if i >= S.byteLength cases
-    then n
-    else case runCase i of (input, expected, got, next) -> countFrom next (n + 1)
+countFrom i n
+  | i >= S.byteLength cases = n
+  | otherwise = case runCase i of (input, expected, got, next) -> countFrom next (n + 1)
 
 @test
 resultsMatchTheCrate : () -> () ! Test
