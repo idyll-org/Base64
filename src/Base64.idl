@@ -23,7 +23,9 @@ data AlphabetError
   | ReservedByte UInt8
 
 hexDigit : Int -> Char
-hexDigit d = if d < 10 then Std.Char.fromCode (48 + d) else Std.Char.fromCode (87 + d)
+hexDigit d
+  | d < 10 = Std.Char.fromCode (48 + d)
+  | otherwise = Std.Char.fromCode (87 + d)
 
 hexByte : UInt8 -> String
 hexByte b = let n = toInt b in "0x" ++ S.fromChars #[hexDigit (n / 16), hexDigit (n % 16)]
@@ -43,19 +45,17 @@ byteOf s i = Std.Maybe.withDefault 0 (S.byteAt s i)
 -- Whether the byte at `i` comes again anywhere else, looking from `j`.
 @terminating
 duplicated : String -> Int -> Int -> Bool
-duplicated symbols i j =
-  if j >= 64
-    then False
-    else if j != i and byteOf symbols j == byteOf symbols i
-      then True
-      else duplicated symbols i (j + 1)
+duplicated symbols i j
+  | j >= 64 = False
+  | j != i and byteOf symbols j == byteOf symbols i = True
+  | otherwise = duplicated symbols i (j + 1)
 
 @terminating
 checkFrom : String -> Int -> Result AlphabetError Alphabet
-checkFrom symbols i =
-  if i >= 64
-    then Ok (Alphabet { symbols = symbols })
-    else let
+checkFrom symbols i
+  | i >= 64 = Ok (Alphabet { symbols = symbols })
+  | otherwise =
+    let
       b = byteOf symbols i
     in if b < 32 or b > 126
       then Err (AlphabetError.UnprintableByte (toUInt8 b))
@@ -69,8 +69,9 @@ checkFrom symbols i =
 -- order, as the crate checks them.
 @pub
 alphabet : String -> Result AlphabetError Alphabet
-alphabet symbols =
-  if S.byteLength symbols != 64 then Err AlphabetError.InvalidLength else checkFrom symbols 0
+alphabet symbols
+  | S.byteLength symbols != 64 = Err AlphabetError.InvalidLength
+  | otherwise = checkFrom symbols 0
 
 -- The alphabets the crate names.
 @pub
@@ -300,12 +301,11 @@ byteAt input i = arrayGetOr (toUInt8 0) input i
 -- `Nothing`.
 @terminating
 firstInvalid : Array Int -> Array UInt8 -> Int -> Int -> Maybe DecodeError
-firstInvalid table input from to =
-  if from >= to
-    then Nothing
-    else if valueOf table (byteAt input from) == 255
-      then Just (DecodeError.InvalidByte from (byteAt input from))
-      else firstInvalid table input (from + 1) to
+firstInvalid table input from to
+  | from >= to = Nothing
+  | valueOf table (byteAt input from) == 255 =
+    Just (DecodeError.InvalidByte from (byteAt input from))
+  | otherwise = firstInvalid table input (from + 1) to
 
 -- `input`, decoded by `e`.
 @pub
@@ -340,10 +340,10 @@ scan
   -> Int
   -> UInt8
   -> Result DecodeError (Array Int, Int, Int, UInt8)
-scan table input start k morsels pads firstPad lastSymbol =
-  if start + k >= arrayLen input
-    then Ok (morsels, pads, firstPad, lastSymbol)
-    else let
+scan table input start k morsels pads firstPad lastSymbol
+  | start + k >= arrayLen input = Ok (morsels, pads, firstPad, lastSymbol)
+  | otherwise =
+    let
       b = byteAt input (start + k)
     in if toInt b == 61
       then if k < 2
