@@ -80,11 +80,8 @@ readEngine : Int -> (Engine, Int)
 readEngine i =
   let
     d = \k -> fst (num (i + k) 1)
-  in let
     a = arrayGetOr standardAlphabet alphabets (d 0)
-  in let
     mode = arrayGetOr PaddingMode.Indifferent modes (d 3)
-  in let
     c =
       Config {
         encodePadding = d 1 == 1,
@@ -120,40 +117,28 @@ runCase i =
   in if kind == 0
     then let
       e = readEngine (i + 1)
-    in let
       input = str (snd e)
-    in let
       expected = str (snd input)
     in (fst input, fst expected, encode (fst e) (unhex (fst input)), snd expected)
     else if kind == 1
       then let
         e = readEngine (i + 1)
-      in let
         input = str (snd e)
-      in let
         ok = num (snd input) 1
-      in let
         expected = str (snd ok)
       in (fst input, outcome (fst ok) (fst expected), decoded (fst e) (unhex (fst input)), snd expected)
       else if kind == 2
         then let
           input = str (i + 1)
-        in let
           ok = num (snd input) 1
-        in let
           expected = str (snd ok)
         in (fst input, outcome (fst ok) (fst expected), checked (fst input), snd expected)
         else let
           n = num (i + 1) 6
-        in let
           a = num (snd n) 6
-        in let
           b = num (snd a) 6
-        in let
           c = num (snd b) 6
-        in let
           want = S.fromInt (fst a) ++ " " ++ S.fromInt (fst b) ++ " " ++ S.fromInt (fst c)
-        in let
           got =
             S.fromInt (encodedLen (fst n) False) ++ " " ++ S.fromInt (encodedLen (fst n) True) ++ " " ++ S.fromInt (decodedLenEstimate (fst n))
         in (S.fromInt (fst n), want, got, snd c)
@@ -191,9 +176,7 @@ examples : () -> () ! Test
 examples u =
   let
     a = assertEq (encodeString standard "hello") "aGVsbG8=" "standard"
-  in let
     b = assertEq (encodeString urlSafeNoPad "\xff\xfe") "w7_Dvg" "URL-safe, no padding"
-  in let
     c =
       case decode standard "aGVsbG8=" of
         Ok bytes -> assertEq (bytesToString bytes) "hello" "decode"
