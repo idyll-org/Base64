@@ -53,8 +53,7 @@ hexFrom : Array UInt8 -> Int -> List Char
 hexFrom b i
   | i >= arrayLen b = #[]
   | otherwise =
-    let
-      x = toInt (arrayGetOr (toUInt8 0) b i)
+    let x = toInt (arrayGetOr (toUInt8 0) b i)
     in hexDigit (x / 16) :: hexDigit (x % 16) :: hexFrom b (i + 1)
 
 -- Bytes as their hex digits.
@@ -78,16 +77,15 @@ modes = #[PaddingMode.Indifferent; PaddingMode.RequireCanonical; PaddingMode.Req
 -- An engine at `i`, and where it ends.
 readEngine : Int -> (Engine, Int)
 readEngine i =
-  let
-    d = \k -> fst (num (i + k) 1)
-    a = arrayGetOr standardAlphabet alphabets (d 0)
-    mode = arrayGetOr PaddingMode.Indifferent modes (d 3)
-    c =
-      Config {
-        encodePadding = d 1 == 1,
-        decodeAllowTrailingBits = d 2 == 1,
-        decodePaddingMode = mode
-      }
+  let d = \k -> fst (num (i + k) 1)
+      a = arrayGetOr standardAlphabet alphabets (d 0)
+      mode = arrayGetOr PaddingMode.Indifferent modes (d 3)
+      c =
+        Config {
+          encodePadding = d 1 == 1,
+          decodeAllowTrailingBits = d 2 == 1,
+          decodePaddingMode = mode
+        }
   in (engine a c, i + 4)
 
 decoded : Engine -> Array UInt8 -> String
@@ -113,33 +111,29 @@ outcome ok s
 runCase : Int -> (String, String, String, Int)
 runCase i
   | kind == 0 =
-    let
-      e = readEngine (i + 1)
-      input = str (snd e)
-      expected = str (snd input)
+    let e = readEngine (i + 1)
+        input = str (snd e)
+        expected = str (snd input)
     in (fst input, fst expected, encode (fst e) (unhex (fst input)), snd expected)
   | kind == 1 =
-    let
-      e = readEngine (i + 1)
-      input = str (snd e)
-      ok = num (snd input) 1
-      expected = str (snd ok)
+    let e = readEngine (i + 1)
+        input = str (snd e)
+        ok = num (snd input) 1
+        expected = str (snd ok)
     in (fst input, outcome (fst ok) (fst expected), decoded (fst e) (unhex (fst input)), snd expected)
   | kind == 2 =
-    let
-      input = str (i + 1)
-      ok = num (snd input) 1
-      expected = str (snd ok)
+    let input = str (i + 1)
+        ok = num (snd input) 1
+        expected = str (snd ok)
     in (fst input, outcome (fst ok) (fst expected), checked (fst input), snd expected)
   | otherwise =
-    let
-      n = num (i + 1) 6
-      a = num (snd n) 6
-      b = num (snd a) 6
-      c = num (snd b) 6
-      want = S.fromInt (fst a) ++ " " ++ S.fromInt (fst b) ++ " " ++ S.fromInt (fst c)
-      got =
-        S.fromInt (encodedLen (fst n) False) ++ " " ++ S.fromInt (encodedLen (fst n) True) ++ " " ++ S.fromInt (decodedLenEstimate (fst n))
+    let n = num (i + 1) 6
+        a = num (snd n) 6
+        b = num (snd a) 6
+        c = num (snd b) 6
+        want = S.fromInt (fst a) ++ " " ++ S.fromInt (fst b) ++ " " ++ S.fromInt (fst c)
+        got =
+          S.fromInt (encodedLen (fst n) False) ++ " " ++ S.fromInt (encodedLen (fst n) True) ++ " " ++ S.fromInt (decodedLenEstimate (fst n))
     in (S.fromInt (fst n), want, got, snd c)
   where
     kind = fst (num i 1)
@@ -175,13 +169,12 @@ allCasesAreRead u = assertEq (countFrom 0 0) (480 + 6000 + 400 + 205) "cases rea
 @test
 examples : () -> () ! Test
 examples u =
-  let
-    a = assertEq (encodeString standard "hello") "aGVsbG8=" "standard"
-    b = assertEq (encodeString urlSafeNoPad "\xff\xfe") "w7_Dvg" "URL-safe, no padding"
-    c =
-      case decode standard "aGVsbG8=" of
-        Ok bytes -> assertEq (bytesToString bytes) "hello" "decode"
-        Err err -> assertEq (decodeErrorMessage err) "" "decode"
+  let a = assertEq (encodeString standard "hello") "aGVsbG8=" "standard"
+      b = assertEq (encodeString urlSafeNoPad "\xff\xfe") "w7_Dvg" "URL-safe, no padding"
+      c =
+        case decode standard "aGVsbG8=" of
+          Ok bytes -> assertEq (bytesToString bytes) "hello" "decode"
+          Err err -> assertEq (decodeErrorMessage err) "" "decode"
   in case decode standard "aGVsbG8" of
     Ok bytes -> assertEq "decoded" "an error" "padding required"
     Err err -> assertEq (decodeErrorMessage err) "Invalid padding" "padding required"
