@@ -177,11 +177,13 @@ urlSafeNoPad = engine urlSafeAlphabet noPad
 -- How long the encoding of `n` bytes is.
 @pub
 encodedLen : Int -> Bool -> Int
-encodedLen n padding =
-  let
+encodedLen n padding
+  | rem == 0 = whole
+  | padding = whole + 4
+  | otherwise = whole + (if rem == 1 then 2 else 3)
+  where
     whole = n / 3 * 4
     rem = n % 3
-  in if rem == 0 then whole else if padding then whole + 4 else whole + (if rem == 1 then 2 else 3)
 
 -- At least how many bytes `n` symbols decode to.
 @pub
@@ -212,24 +214,24 @@ encodeWhole symbols input k buf =
 
 -- `buf` with the one or two bytes left over after the whole groups encoded.
 encodeRest : String -> Array UInt8 -> Int -> St.StArray UInt8 -> St.StArray UInt8
-encodeRest symbols input n buf =
-  let
-    whole = n / 3
-    i = 3 * whole
-    o = 4 * whole
-    rem = n % 3
-  in if rem == 2
-    then let
+encodeRest symbols input n buf
+  | rem == 2 =
+    let
       v = at input i * 256 + at input (i + 1)
       b1 = St.set buf o (sym symbols (v / 1024))
       b2 = St.set b1 (o + 1) (sym symbols (v / 16 % 64))
     in St.set b2 (o + 2) (sym symbols (v * 4 % 64))
-    else if rem == 1
-      then let
-        v = at input i
-        b1 = St.set buf o (sym symbols (v / 4))
-      in St.set b1 (o + 1) (sym symbols (v * 16 % 64))
-      else buf
+  | rem == 1 =
+    let
+      v = at input i
+      b1 = St.set buf o (sym symbols (v / 4))
+    in St.set b1 (o + 1) (sym symbols (v * 16 % 64))
+  | otherwise = buf
+  where
+    whole = n / 3
+    i = 3 * whole
+    o = 4 * whole
+    rem = n % 3
 
 -- `input` in base64, by `e`.
 @pub
