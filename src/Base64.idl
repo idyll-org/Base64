@@ -152,7 +152,6 @@ engine : Alphabet -> Config -> Engine
 engine a c =
   let
     symbols = a.symbols
-  in let
     table =
       St.freeze (St.forRange 0 64 (\i t -> St.set t (byteOf symbols i) i) (St.newArray 256 255))
   in Engine { alphabet = a, config = c, decodeTable = table }
@@ -181,7 +180,6 @@ encodedLen : Int -> Bool -> Int
 encodedLen n padding =
   let
     whole = n / 3 * 4
-  in let
     rem = n % 3
   in if rem == 0 then whole else if padding then whole + 4 else whole + (if rem == 1 then 2 else 3)
 
@@ -205,15 +203,10 @@ encodeWhole : String -> Array UInt8 -> Int -> St.StArray UInt8 -> St.StArray UIn
 encodeWhole symbols input k buf =
   let
     i = 3 * k
-  in let
     o = 4 * k
-  in let
     v = (at input i * 256 + at input (i + 1)) * 256 + at input (i + 2)
-  in let
     b1 = St.set buf o (sym symbols (v / 262144))
-  in let
     b2 = St.set b1 (o + 1) (sym symbols (v / 4096 % 64))
-  in let
     b3 = St.set b2 (o + 2) (sym symbols (v / 64 % 64))
   in St.set b3 (o + 3) (sym symbols (v % 64))
 
@@ -222,24 +215,18 @@ encodeRest : String -> Array UInt8 -> Int -> St.StArray UInt8 -> St.StArray UInt
 encodeRest symbols input n buf =
   let
     whole = n / 3
-  in let
     i = 3 * whole
-  in let
     o = 4 * whole
-  in let
     rem = n % 3
   in if rem == 2
     then let
       v = at input i * 256 + at input (i + 1)
-    in let
       b1 = St.set buf o (sym symbols (v / 1024))
-    in let
       b2 = St.set b1 (o + 1) (sym symbols (v / 16 % 64))
     in St.set b2 (o + 2) (sym symbols (v * 4 % 64))
     else if rem == 1
       then let
         v = at input i
-      in let
         b1 = St.set buf o (sym symbols (v / 4))
       in St.set b1 (o + 1) (sym symbols (v * 16 % 64))
       else buf
@@ -250,13 +237,9 @@ encode : Engine -> Array UInt8 -> String
 encode e input =
   let
     n = arrayLen input
-  in let
     symbols = e.alphabet.symbols
-  in let
     size = encodedLen n e.config.encodePadding
-  in let
     buf = St.newArray size (toUInt8 61)
-  in let
     full = St.forRange 0 (n / 3) (\k b -> encodeWhole symbols input k b) buf
   in bytesToString (St.freeze (encodeRest symbols input n full))
 
@@ -313,11 +296,8 @@ decodeBytes : Engine -> Array UInt8 -> Result DecodeError (Array UInt8)
 decodeBytes e input =
   let
     n = arrayLen input
-  in let
     table = e.decodeTable
-  in let
     rem = n % 4
-  in let
     lastByte = if n > 0 then byteAt input (n - 1) else toUInt8 0
   in if rem == 1 and toInt lastByte != 61 and valueOf table lastByte == 255
     then Err (DecodeError.InvalidByte (n - 1) lastByte)
@@ -372,15 +352,12 @@ decodeWhole : Array Int -> Array UInt8 -> Int -> St.StArray UInt8 -> St.StArray 
 decodeWhole table input q buf =
   let
     i = 4 * q
-  in let
     v4 = \j -> valueOf table (byteAt input (i + j))
-  in let
     v = ((v4 0 * 64 + v4 1) * 64 + v4 2) * 64 + v4 3
-  in let
     o = 3 * q
-  in let
     b1 = St.set buf o (toUInt8 (v / 65536))
-  in let b2 = St.set b1 (o + 1) (toUInt8 (v / 256 % 256)) in St.set b2 (o + 2) (toUInt8 (v % 256))
+    b2 = St.set b1 (o + 1) (toUInt8 (v / 256 % 256))
+  in St.set b2 (o + 2) (toUInt8 (v % 256))
 
 -- Byte `j` of the 24-bit `value`, from the top.
 leftoverByte : Int -> Int -> Int
@@ -390,7 +367,6 @@ decodeSuffix : Engine -> Array UInt8 -> Int -> Result DecodeError (Array UInt8)
 decodeSuffix e input start =
   let
     n = arrayLen input
-  in let
     table = e.decodeTable
   in case scan table input start 0 #[; ] 0 0 (toUInt8 0) of
     Err err -> Err err
@@ -403,26 +379,21 @@ decodeSuffix e input start =
           then Err DecodeError.InvalidPadding
           else let
             m = \k -> arrayGetOr 0 morsels k
-          in let -- The leftover as a 24-bit number, symbols from the top.
+            -- The leftover as a 24-bit number, symbols from the top.
             value = ((m 0 * 64 + m 1) * 64 + m 2) * 64 + m 3
-          in let
             extra = count * 6 / 8
-          in let -- The bits below the bytes the leftover makes.
+            -- The bits below the bytes the leftover makes.
             scale =
               if extra == 0
                 then 16777216
                 else if extra == 1 then 65536 else if extra == 2 then 256 else 1
-          in let
             unused = value % scale
           in if not e.config.decodeAllowTrailingBits and unused != 0
             then Err (DecodeError.InvalidLastSymbol (start + count - 1) lastSymbol)
             else let
               whole = start / 4
-            in let
               buf = St.newArray (whole * 3 + extra) (toUInt8 0)
-            in let
               full = St.forRange 0 whole (\q b -> decodeWhole table input q b) buf
-            in let
               out =
                 St.forRange 0 extra (\j b ->
                   St.set b (whole * 3 + j) (toUInt8 (leftoverByte value j))) full
