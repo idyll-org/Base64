@@ -111,37 +111,38 @@ outcome ok s
 -- One case: what it is, what the crate gave, what the port gives, and where
 -- the next case starts.
 runCase : Int -> (String, String, String, Int)
-runCase i =
-  let
-    kind = fst (num i 1)
-  in if kind == 0
-    then let
+runCase i
+  | kind == 0 =
+    let
       e = readEngine (i + 1)
       input = str (snd e)
       expected = str (snd input)
     in (fst input, fst expected, encode (fst e) (unhex (fst input)), snd expected)
-    else if kind == 1
-      then let
-        e = readEngine (i + 1)
-        input = str (snd e)
-        ok = num (snd input) 1
-        expected = str (snd ok)
-      in (fst input, outcome (fst ok) (fst expected), decoded (fst e) (unhex (fst input)), snd expected)
-      else if kind == 2
-        then let
-          input = str (i + 1)
-          ok = num (snd input) 1
-          expected = str (snd ok)
-        in (fst input, outcome (fst ok) (fst expected), checked (fst input), snd expected)
-        else let
-          n = num (i + 1) 6
-          a = num (snd n) 6
-          b = num (snd a) 6
-          c = num (snd b) 6
-          want = S.fromInt (fst a) ++ " " ++ S.fromInt (fst b) ++ " " ++ S.fromInt (fst c)
-          got =
-            S.fromInt (encodedLen (fst n) False) ++ " " ++ S.fromInt (encodedLen (fst n) True) ++ " " ++ S.fromInt (decodedLenEstimate (fst n))
-        in (S.fromInt (fst n), want, got, snd c)
+  | kind == 1 =
+    let
+      e = readEngine (i + 1)
+      input = str (snd e)
+      ok = num (snd input) 1
+      expected = str (snd ok)
+    in (fst input, outcome (fst ok) (fst expected), decoded (fst e) (unhex (fst input)), snd expected)
+  | kind == 2 =
+    let
+      input = str (i + 1)
+      ok = num (snd input) 1
+      expected = str (snd ok)
+    in (fst input, outcome (fst ok) (fst expected), checked (fst input), snd expected)
+  | otherwise =
+    let
+      n = num (i + 1) 6
+      a = num (snd n) 6
+      b = num (snd a) 6
+      c = num (snd b) 6
+      want = S.fromInt (fst a) ++ " " ++ S.fromInt (fst b) ++ " " ++ S.fromInt (fst c)
+      got =
+        S.fromInt (encodedLen (fst n) False) ++ " " ++ S.fromInt (encodedLen (fst n) True) ++ " " ++ S.fromInt (decodedLenEstimate (fst n))
+    in (S.fromInt (fst n), want, got, snd c)
+  where
+    kind = fst (num i 1)
 
 -- The cases from `i` on where the port and the crate differ: (input,
 -- expected, actual), the latest first.
