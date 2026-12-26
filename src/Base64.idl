@@ -359,7 +359,7 @@ decodeSuffix : Engine -> Array UInt8 -> Int -> Result DecodeError (Array UInt8)
 decodeSuffix e input start =
   let n = arrayLen input
       table = e.decodeTable
-  in case scan table input start 0 #[; ] 0 0 (toUInt8 0) of
+  in case scan table input start 0 #[;] 0 0 (toUInt8 0) of
     Err err -> Err err
     Ok (morsels, pads, firstPad, lastSymbol) ->
       let count = arrayLen morsels
