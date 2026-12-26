@@ -1,4 +1,4 @@
-# base64
+# Base64
 
 Encode bytes as Base64 text and decode it back
 ([RFC 4648](https://www.rfc-editor.org/rfc/rfc4648)), for
