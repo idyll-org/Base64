@@ -8,6 +8,7 @@ use Std.St as St
 use Std.String as S
 use Std.Bytes (stringToBytes, bytesToString)
 use Std.Bool (not)
+use Std.Char (fromCode)
 
 -- --- alphabets ----------------------------------------------------------------------------
 
@@ -24,8 +25,8 @@ data AlphabetError
 
 hexDigit : Int -> Char
 hexDigit d
-  | d < 10 = Std.Char.fromCode (48 + d)
-  | otherwise = Std.Char.fromCode (87 + d)
+  | d < 10 = fromCode (48 + d)
+  | otherwise = fromCode (87 + d)
 
 hexByte : UInt8 -> String
 hexByte b = let n = toInt b in "0x" ++ S.fromChars #[hexDigit (n / 16), hexDigit (n % 16)]
