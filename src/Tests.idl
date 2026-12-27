@@ -8,9 +8,12 @@ use Std.Bytes (bytesToString)
 use Std.Tuple (fst, snd)
 use Base64.Cases (cases)
 use Base64.Base64.*
+use Std.Collections.List (reverse, take)
+use Std.Char (fromCode)
+use Std.Maybe (withDefault)
 
 byte : Int -> Int
-byte i = Std.Maybe.withDefault 0 (S.byteAt cases i)
+byte i = withDefault 0 (S.byteAt cases i)
 
 digit : Int -> Int
 digit i = byte i - 48
@@ -35,7 +38,7 @@ hexValue c
   | otherwise = c - 87
 
 hexAt : String -> Int -> Int
-hexAt s i = hexValue (Std.Maybe.withDefault 0 (S.byteAt s i))
+hexAt s i = hexValue (withDefault 0 (S.byteAt s i))
 
 -- Bytes from their hex digits.
 unhex : String -> Array UInt8
@@ -45,8 +48,8 @@ unhex s =
 
 hexDigit : Int -> Char
 hexDigit d
-  | d < 10 = Std.Char.fromCode (48 + d)
-  | otherwise = Std.Char.fromCode (87 + d)
+  | d < 10 = fromCode (48 + d)
+  | otherwise = fromCode (87 + d)
 
 @terminating
 hexFrom : Array UInt8 -> Int -> List Char
@@ -159,8 +162,7 @@ countFrom i n
 @test
 resultsMatchTheCrate : () -> () ! Test
 resultsMatchTheCrate u =
-  assertEq (Std.Collections.List.take 3 (Std.Collections.List.reverse (check 0 #[]))) #[
-  ] "cases where the port and base64 differ"
+  assertEq (take 3 (reverse (check 0 #[]))) #[] "cases where the port and base64 differ"
 
 @test
 allCasesAreRead : () -> () ! Test

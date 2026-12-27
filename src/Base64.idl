@@ -8,6 +8,7 @@ use Std.St as St
 use Std.String as S
 use Std.Bytes (stringToBytes, bytesToString)
 use Std.Bool (not)
+use Std.Char (fromCode)
 
 -- --- alphabets ----------------------------------------------------------------------------
 
@@ -24,8 +25,8 @@ data AlphabetError
 
 hexDigit : Int -> Char
 hexDigit d
-  | d < 10 = Std.Char.fromCode (48 + d)
-  | otherwise = Std.Char.fromCode (87 + d)
+  | d < 10 = fromCode (48 + d)
+  | otherwise = fromCode (87 + d)
 
 hexByte : UInt8 -> String
 hexByte b = let n = toInt b in "0x" ++ S.fromChars #[hexDigit (n / 16), hexDigit (n % 16)]
@@ -359,7 +360,7 @@ decodeSuffix : Engine -> Array UInt8 -> Int -> Result DecodeError (Array UInt8)
 decodeSuffix e input start =
   let n = arrayLen input
       table = e.decodeTable
-  in case scan table input start 0 #[; ] 0 0 (toUInt8 0) of
+  in case scan table input start 0 #[;] 0 0 (toUInt8 0) of
     Err err -> Err err
     Ok (morsels, pads, firstPad, lastSymbol) ->
       let count = arrayLen morsels
