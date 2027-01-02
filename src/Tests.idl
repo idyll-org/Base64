@@ -1,10 +1,11 @@
 -- The port against the crate: every case in `Cases.idl`, whose expected results
 -- came from calling base64 itself, plus a few examples.
 
+use Std.Collections.Array as Array
 use Std.Test (assertEq)
 use Std.St as St
 use Std.String as S
-use Std.Bytes (bytesToString)
+use Std.Bytes as Bytes
 use Std.Tuple (fst, snd)
 use Base64.Cases (cases)
 use Base64.Base64.*
@@ -54,9 +55,9 @@ hexDigit d
 @terminating
 hexFrom : Array UInt8 -> Int -> List Char
 hexFrom b i
-  | i >= arrayLen b = #[]
+  | i >= Array.length b = #[]
   | otherwise =
-    let x = toInt (arrayGetOr (toUInt8 0) b i)
+    let x = toInt (Array.getOr (toUInt8 0) b i)
     in hexDigit (x / 16) :: hexDigit (x % 16) :: hexFrom b (i + 1)
 
 -- Bytes as their hex digits.
@@ -81,8 +82,8 @@ modes = #[PaddingMode.Indifferent; PaddingMode.RequireCanonical; PaddingMode.Req
 readEngine : Int -> (Engine, Int)
 readEngine i =
   let d = \k -> fst (num (i + k) 1)
-      a = arrayGetOr standardAlphabet alphabets (d 0)
-      mode = arrayGetOr PaddingMode.Indifferent modes (d 3)
+      a = Array.getOr standardAlphabet alphabets (d 0)
+      mode = Array.getOr PaddingMode.Indifferent modes (d 3)
       c =
         Config {
           encodePadding = d 1 == 1,
@@ -175,7 +176,7 @@ examples u =
       b = assertEq (encodeString urlSafeNoPad "\xff\xfe") "w7_Dvg" "URL-safe, no padding"
       c =
         case decode standard "aGVsbG8=" of
-          Ok bytes -> assertEq (bytesToString bytes) "hello" "decode"
+          Ok bytes -> assertEq (Bytes.toString bytes) "hello" "decode"
           Err err -> assertEq (decodeErrorMessage err) "" "decode"
   in case decode standard "aGVsbG8" of
     Ok bytes -> assertEq "decoded" "an error" "padding required"

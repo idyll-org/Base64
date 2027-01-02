@@ -29,14 +29,14 @@ Base64 = { git = "https://github.com/idyll-org/Base64", branch = "main" }
 
 ```idris
 use Base64 (standard, urlSafeNoPad, encodeString, decode, decodeErrorMessage)
-use Std.Bytes (bytesToString)
+use Std.Bytes as Bytes
 
 results : (String, String, String)
 results =
   ( encodeString standard "hello",      -- "aGVsbG8="
     encodeString urlSafeNoPad "hello",  -- "aGVsbG8"
     case decode standard "aGVsbG8" of
-      Ok bytes -> bytesToString bytes
+      Ok bytes -> Bytes.toString bytes
       Err e -> decodeErrorMessage e     -- "Invalid padding"
   )
 ```

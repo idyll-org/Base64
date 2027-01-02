@@ -4,9 +4,10 @@
 -- Copyright Marshall Pierce, and the Idyll port's authors. Dual-licensed
 -- under Apache-2.0 or MIT: see COPYRIGHT.
 
+use Std.Collections.Array as Array
 use Std.St as St
 use Std.String as S
-use Std.Bytes (stringToBytes, bytesToString)
+use Std.Bytes as Bytes
 use Std.Bool (not)
 use Std.Char (fromCode)
 
@@ -193,7 +194,7 @@ decodedLenEstimate n = (n / 4 + (if n % 4 > 0 then 1 else 0)) * 3
 
 -- The byte of `input` at `i`, as a number.
 at : Array UInt8 -> Int -> Int
-at input i = toInt (arrayGetOr (toUInt8 0) input i)
+at input i = toInt (Array.getOr (toUInt8 0) input i)
 
 -- The symbol of `symbols` for the six bits `v`.
 sym : String -> Int -> UInt8
@@ -233,17 +234,17 @@ encodeRest symbols input n buf
 @pub
 encode : Engine -> Array UInt8 -> String
 encode e input =
-  let n = arrayLen input
+  let n = Array.length input
       symbols = e.alphabet.symbols
       size = encodedLen n e.config.encodePadding
       buf = St.newArray size (toUInt8 61)
       full = St.forRange 0 (n / 3) (\k b -> encodeWhole symbols input k b) buf
-  in bytesToString (St.freeze (encodeRest symbols input n full))
+  in Bytes.toString (St.freeze (encodeRest symbols input n full))
 
 -- The UTF-8 of `s`, in base64.
 @pub
 encodeString : Engine -> String -> String
-encodeString e s = encode e (stringToBytes s)
+encodeString e s = encode e (Bytes.fromString s)
 
 -- --- decoding ---------------------------------------------------------------------------
 
@@ -271,11 +272,11 @@ decodeErrorMessage e =
 
 -- The value of `b` in `table`, or 255 for none.
 valueOf : Array Int -> UInt8 -> Int
-valueOf table b = arrayGetOr 255 table (toInt b)
+valueOf table b = Array.getOr 255 table (toInt b)
 
 -- The byte of `input` at `i`.
 byteAt : Array UInt8 -> Int -> UInt8
-byteAt input i = arrayGetOr (toUInt8 0) input i
+byteAt input i = Array.getOr (toUInt8 0) input i
 
 -- The first byte from `from` to `to` that is not a symbol, as an error, or
 -- `Nothing`.
@@ -291,7 +292,7 @@ firstInvalid table input from to
 @pub
 decodeBytes : Engine -> Array UInt8 -> Result DecodeError (Array UInt8)
 decodeBytes e input =
-  let n = arrayLen input
+  let n = Array.length input
       table = e.decodeTable
       rem = n % 4
       lastByte = if n > 0 then byteAt input (n - 1) else toUInt8 0
@@ -317,7 +318,7 @@ scan
   -> UInt8
   -> Result DecodeError (Array Int, Int, Int, UInt8)
 scan table input start k morsels pads firstPad lastSymbol
-  | start + k >= arrayLen input = Ok (morsels, pads, firstPad, lastSymbol)
+  | start + k >= Array.length input = Ok (morsels, pads, firstPad, lastSymbol)
   | otherwise =
     let b = byteAt input (start + k)
     in if toInt b == 61
@@ -331,7 +332,7 @@ scan table input start k morsels pads firstPad lastSymbol
         else let m = valueOf table b
              in if m == 255
                then Err (DecodeError.InvalidByte (start + k) b)
-               else scan table input start (k + 1) (arrayPush morsels m) pads firstPad b
+               else scan table input start (k + 1) (Array.push morsels m) pads firstPad b
 
 -- Whether `pads` padding after `count` symbols breaks `mode`.
 badPadding : PaddingMode -> Int -> Int -> Bool
@@ -358,17 +359,17 @@ leftoverByte value j = value / (if j == 0 then 65536 else if j == 1 then 256 els
 
 decodeSuffix : Engine -> Array UInt8 -> Int -> Result DecodeError (Array UInt8)
 decodeSuffix e input start =
-  let n = arrayLen input
+  let n = Array.length input
       table = e.decodeTable
   in case scan table input start 0 #[;] 0 0 (toUInt8 0) of
     Err err -> Err err
     Ok (morsels, pads, firstPad, lastSymbol) ->
-      let count = arrayLen morsels
+      let count = Array.length morsels
       in if n > 0 and count < 2
         then Err (DecodeError.InvalidLength (start + count))
         else if badPadding e.config.decodePaddingMode pads count
           then Err DecodeError.InvalidPadding
-          else let m = \k -> arrayGetOr 0 morsels k
+          else let m = \k -> Array.getOr 0 morsels k
                    -- The leftover as a 24-bit number, symbols from the top.
                    value = ((m 0 * 64 + m 1) * 64 + m 2) * 64 + m 3
                    extra = count * 6 / 8
@@ -391,4 +392,4 @@ decodeSuffix e input start =
 -- `text`, decoded by `e`.
 @pub
 decode : Engine -> String -> Result DecodeError (Array UInt8)
-decode e text = decodeBytes e (stringToBytes text)
+decode e text = decodeBytes e (Bytes.fromString text)
